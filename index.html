@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Checklist Ganti Oli Motor</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{
+    font-family:'Roboto', sans-serif;
+    background:#f0f4f8;
+    margin:0;
+    display:flex; justify-content:center; padding:20px;
+
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+    touch-action: none;
+}
+.app{
+    max-width:450px; width:100%;
+    position:relative;
+}
+.header{
+    text-align:center; margin-bottom:20px;
+}
+.header h1{color:#00796b; margin:0;}
+.header p{color:#004d40; margin:2px 0 0 0;}
+.card{
+    background:white; padding:15px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.1); margin-bottom:20px;
+}
+table{width:100%; border-collapse:collapse; font-size:14px;}
+th,td{padding:10px; border-radius:6px; text-align:center; transition: background 0.5s, color 0.5s;}
+th{background:#80deea; color:#004d40;}
+.green{background:#c8e6c9;}
+.yellow{background:#fff59d; animation: blinkYellow 1s infinite alternate;}
+.red{background:#ef9a9a; animation: blinkRed 0.5s infinite alternate;}
+.checkboxCol{width:35px;}
+input[type="checkbox"]{width:20px; height:20px; cursor:pointer;}
+button{
+    padding:10px 15px; border:none; border-radius:8px; cursor:pointer;
+    font-weight:500; margin-top:10px;
+}
+.btnArsip{background:#00796b; color:white;}
+.modal{
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5);
+    justify-content:center; align-items:center; z-index:100;
+}
+.modal-content{
+    background:white; padding:15px; border-radius:12px; max-width:95%; max-height:85%; overflow:auto;
+}
+.modal-header{font-weight:bold; font-size:16px; margin-bottom:10px;}
+.modal-close{float:right; cursor:pointer; color:#00796b; font-weight:bold;}
+.arsip-table{width:100%; border-collapse:collapse; margin-top:10px;}
+.arsip-table th, .arsip-table td{border:1px solid #b2dfdb; padding:6px; text-align:center;}
+.arsip-table th{background:#80deea; color:#004d40;}
+#overlay{
+    position:fixed; inset:0;
+    background:rgba(0,0,0,0.4);
+    backdrop-filter: blur(6px);
+    display:flex; justify-content:center; align-items:center;
+    color:white; font-size:20px; font-weight:bold;
+    z-index:200;
+    text-align:center; padding:20px; cursor:pointer;
+}
+@keyframes blinkYellow{0%{background:#fff59d;}100%{background:#ffe57f;}}
+@keyframes blinkRed{0%{background:#ef9a9a;}100%{background:#ff5252;}}
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="header">
+        <h1>Checklist Ganti Oli</h1>
+        <p>Motor: Jupiter MX New | Interval: 30 Hari</p>
+    </div>
+
+    <div class="card">
+        <table>
+            <thead>
+                <tr>
+                    <th>Tanggal Ganti</th>
+                    <th>Status</th>
+                    <th class="checkboxCol">✔</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+        <button class="btnArsip" onclick="openModalArsip()">📂 Lihat Arsip Bulanan</button>
+    </div>
+
+    <div style="text-align:center; font-size:10px; color:#777; margin-top:10px;">
+        &copy; 2026 Zulfahmi Afnula. All rights reserved.
+    </div>
+</div>
+
+<div class="modal" id="modalArsip">
+    <div class="modal-content">
+        <span class="modal-close" onclick="closeModalArsip()">×</span>
+        <div class="modal-header">Arsip Bulanan</div>
+        <div id="arsipContent"></div>
+    </div>
+</div>
+
+<div id="overlay">Klik di mana saja untuk melanjutkan…</div>
+
+<script>
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('keydown', function(e){
+    if(e.ctrlKey && ['c','u','s','p','a'].includes(e.key.toLowerCase())) e.preventDefault();
+});
+
+/* --- Interval & alarm setup --- */
+const intervalHari = 30;
+const alarmAudio = new Audio('https://orangefreesounds.com/wp-content/uploads/2021/04/gentle-notification-tone.mp3');
+alarmAudio.loop = true;
+const keyOli = "gantiOliJupiterMX";
+let records = JSON.parse(localStorage.getItem(keyOli)) || {};
+let bulanAktif = new Date().getFullYear() + "-" + String(new Date().getMonth()+1).padStart(2,"0");
+let overlayActive = true;
+let alarmLoop = null;
+
+/* === START DATE FIXED 2 FEBRUARI 2026 === */
+function addDays(date,n){ 
+    let d=new Date(date); 
+    d.setDate(d.getDate() + n);
+    return d; 
+}
+function formatDate(date){ return date.toISOString().slice(0,10); }
+
+if(!records[bulanAktif]){
+    records[bulanAktif]=[];
+    let startDate = new Date('2026-02-02'); // mulai dari 2 Feb 2026
+    for(let i=0;i<6;i++){ 
+        let tgl = addDays(startDate,i*intervalHari);
+        records[bulanAktif].push({tanggal:formatDate(tgl),done:i===0?true:false}); // tanggal 2 Feb dicentang
+    }
+    localStorage.setItem(keyOli,JSON.stringify(records));
+}
+
+function updateStatus(){
+    const tbody = document.getElementById("tableBody");
+    tbody.innerHTML="";
+    const today = new Date();
+    let needAlarm=false;
+
+    records[bulanAktif].forEach((r,i)=>{
+        const tr=document.createElement("tr");
+        const tgl = new Date(r.tanggal);
+        let diff = Math.ceil((tgl-today)/(1000*60*60*24));
+        let statusClass="", statusText="";
+
+        if(r.done){ statusClass="green"; statusText="Sudah ganti"; }
+        else if(diff<0){ statusClass="red"; statusText="GANTI OLI SEKARANG!"; needAlarm=true; }
+        else if(diff<=3){ statusClass="yellow"; statusText=`Segera ganti (${diff} hari lagi)`; needAlarm=true; }
+        else{ statusClass=""; statusText=`${diff} hari lagi`; }
+
+        tr.innerHTML=`<td>${formatDate(tgl)}</td><td class="${statusClass}">${statusText}</td><td><input type="checkbox" ${r.done?'checked':''} data-index="${i}"></td>`;
+        tbody.appendChild(tr);
+    });
+
+    document.querySelectorAll('input[type="checkbox"]').forEach(cb=>{
+        cb.addEventListener('change',()=>{
+            let idx=parseInt(cb.dataset.index);
+            records[bulanAktif][idx].done=cb.checked;
+            localStorage.setItem(keyOli,JSON.stringify(records));
+            updateStatus();
+            if(records[bulanAktif].every(r=>r.done)){ alarmAudio.pause(); alarmAudio.currentTime=0; }
+        });
+    });
+
+    if(!overlayActive){
+        if(alarmLoop){ clearInterval(alarmLoop); alarmLoop=null; }
+        if(needAlarm){
+            alarmAudio.currentTime=0; alarmAudio.play();
+            alarmLoop = setInterval(()=>{
+                let stillNeed = records[bulanAktif].some(r=>{
+                    const d = new Date(r.tanggal);
+                    let diff = Math.ceil((d-new Date())/(1000*60*60*24));
+                    return !r.done && (diff<=3 || diff<0);
+                });
+                if(stillNeed){ alarmAudio.currentTime=0; alarmAudio.play(); }
+                else { clearInterval(alarmLoop); alarmLoop=null; }
+            },10000);
+        } else { alarmAudio.pause(); alarmAudio.currentTime=0; }
+    }
+}
+
+document.getElementById("overlay").addEventListener("click", ()=>{
+    overlayActive = false;
+    document.getElementById("overlay").style.display="none";
+    updateStatus();
+});
+
+function openModalArsip(){
+    const modal=document.getElementById("modalArsip");
+    const content=document.getElementById("arsipContent");
+    modal.style.display="flex"; content.innerHTML="";
+    const bulanKeys = Object.keys(records).sort();
+    if(!bulanKeys.length){ content.textContent="Belum ada arsip."; return; }
+    bulanKeys.forEach(bulan=>{
+        let div=document.createElement("div"); div.style.marginBottom="15px";
+        let h3=document.createElement("h3"); h3.textContent="Bulan: "+bulan; div.appendChild(h3);
+        let tbl=document.createElement("table"); tbl.className="arsip-table";
+        let thead=document.createElement("thead"); thead.innerHTML="<tr><th>Tanggal</th><th>Status</th></tr>"; tbl.appendChild(thead);
+        let tbody=document.createElement("tbody");
+        records[bulan].forEach(r=>{
+            let tr=document.createElement("tr");
+            tr.innerHTML=`<td>${r.tanggal}</td><td>${r.done?"Sudah ganti":"Belum ganti"}</td>`;
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody); div.appendChild(tbl); content.appendChild(div);
+    });
+}
+function closeModalArsip(){ document.getElementById("modalArsip").style.display="none"; }
+
+setInterval(()=>{
+    let currentMonth = new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0");
+    if(currentMonth!==bulanAktif){
+        bulanAktif=currentMonth;
+        if(!records[bulanAktif]){
+            records[bulanAktif]=[];
+            let startDate = new Date('2026-02-02');
+            for(let i=0;i<6;i++){ 
+                let tgl=addDays(startDate,i*intervalHari);
+                records[bulanAktif].push({tanggal:formatDate(tgl),done:i===0?true:false});
+            }
+            localStorage.setItem(keyOli,JSON.stringify(records));
+        }
+        updateStatus();
+    }
+},60000);
+
+updateStatus();
+</script>
+</body>
+</html>
